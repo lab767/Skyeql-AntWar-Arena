@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AntWar-Bench - 1v1 Stateless LLM Spectator Arena</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #131822;
+    --panel-alt: #19202e;
+    --border: #263042;
+    --text: #e2e8f0;
+    --muted: #8b9bb4;
+    --blue: #38bdf8;
+    --blue-dim: rgba(56, 189, 248, 0.16);
+    --red: #fb7185;
+    --red-dim: rgba(251, 113, 133, 0.16);
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --purple: #c084fc;
+    --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    font-size: 15px;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    color: var(--amber);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  button, select, input {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 6px 11px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: #1d4ed8; border-color: #3b82f6; font-weight: 600; }
+  button.danger { background: #991b1b; border-color: #ef4444; }
+  .timers-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 12px;
+    padding: 10px 18px;
+    background: #0e131c;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+  .timer-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .timer-card.blue { border-left: 4px solid var(--blue); }
+  .timer-card.red { border-right: 4px solid var(--red); text-align: right; }
+  .timer-header {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  .timer-track {
+    width: 100%;
+    height: 8px;
+    background: #090c12;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .timer-fill {
+    height: 100%;
+    width: 100%;
+    transition: width 0.05s linear, background-color 0.2s;
+  }
+  .center-clock {
+    text-align: center;
+    font-family: var(--font-mono);
+  }
+  .day-big { font-size: 20px; font-weight: 800; color: #fff; }
+  .env-sub { font-size: 11px; color: var(--amber); margin-top: 2px; }
+  .arena-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  canvas {
+    width: 100%;
+    height: 360px;
+    display: block;
+    background: #0c1017;
+  }
+  .tug-bar-wrap {
+    padding: 8px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .tug-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .tug-track {
+    height: 12px;
+    background: var(--red);
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+  }
+  .tug-blue {
+    height: 100%;
+    background: var(--blue);
+    transition: width 0.35s ease;
+  }
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding: 14px 18px;
+    flex: 1;
+  }
+  .player-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .stat-box {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 7px 9px;
+  }
+  .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; font-family: var(--font-mono); }
+  .stat-val { font-size: 14px; font-weight: 700; font-family: var(--font-mono); margin-top: 2px; }
+  .alloc-bar {
+    height: 18px;
+    border-radius: 4px;
+    overflow: hidden;
+    display: flex;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: #090c12;
+  }
+  .alloc-seg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: width 0.3s ease;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .wrapper-box {
+    background: #090d14;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .wrapper-head {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+    margin-bottom: 4px;
+    font-size: 10px;
+  }
+  .err-pill {
+    display: inline-block;
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid #ef4444;
+    color: #fca5a5;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    margin-right: 4px;
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+  }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px;
+    width: min(560px, 94vw);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .modal label { font-size: 11px; font-family: var(--font-mono); color: var(--muted); display: block; margin-bottom: 3px; }
+  .modal input { width: 100%; cursor: text; }
+</style>
+</head>
+<body>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 16px;background:#070b12;border-bottom:1px solid rgba(184,255,59,0.28);font-size:12px;">
+  <span style="font-weight:800;letter-spacing:0.08em;color:#b8ff3b;">SKYEQL SUITE</span>
+  <a href="http://127.0.0.1:9090/command" style="color:#dbe7ff;text-decoration:none;padding:4px 10px;border:1px solid rgba(148,163,184,0.3);border-radius:999px;">Command (:9090)</a>
+  <a href="http://127.0.0.1:9090/websports" style="color:#dbe7ff;text-decoration:none;padding:4px 10px;border:1px solid rgba(148,163,184,0.3);border-radius:999px;">16-TV WebSports</a>
+  <a href="https://skyeql-agi-1-production.up.railway.app" target="_blank" style="color:#dbe7ff;text-decoration:none;padding:4px 10px;border:1px solid rgba(148,163,184,0.3);border-radius:999px;">AGI-1 Suite</a>
+  <span style="padding:4px 10px;border-radius:999px;background:rgba(184,255,59,0.18);border:1px solid #b8ff3b;color:#b8ff3b;font-weight:800;">Game #12: AntWar 1v1</span>
+  <span id="presetStrip" style="display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:auto;">
+    <button id="btnPresetMock" type="button" style="padding:4px 9px;font-size:11px;">Mock: Weaver vs Harvester</button>
+    <button id="btnPresetGemmaDs" type="button" style="padding:4px 9px;font-size:11px;border-color:#38bdf8;color:#38bdf8;">Live: Gemma 4 vs DeepSeek v4.1</button>
+    <button id="btnPresetGemmaQwen" type="button" style="padding:4px 9px;font-size:11px;border-color:#a855f7;color:#e9d5ff;">Live: Gemma 4 vs Qwen 3.8</button>
+    <a href="/api/dataset/export" style="color:#fbbf24;text-decoration:none;padding:4px 10px;border:1px solid rgba(251,191,36,0.45);border-radius:999px;font-size:11px;">Export AntWar JSONL</a>
+  </span>
+</div>
+
+<header>
+  <div class="brand">
+    <span>ANTWAR-BENCH // 1v1 STATELESS ARENA</span>
+    <span class="badge" id="seedBadge">SEED #42019</span>
+    <span class="badge" id="modeBadge">MODE: MOCK DETERMINISTIC AGENTS</span>
+  </div>
+  <div class="controls">
+    <button class="primary" id="btnStart">▶ Start Match</button>
+    <button id="btnStep">Step +1 Day</button>
+    <button id="btnReset">Reset Seed</button>
+    <select id="speedSelect" title="Visual Resolution Playback Speed">
+      <option value="1">1x Anim</option>
+      <option value="2" selected>2x Anim</option>
+      <option value="5">Fast Anim</option>
+    </select>
+    <button id="btnConfigApi">⚙ Live API Config</button>
+  </div>
+</header>
+
+<div class="timers-bar">
+  <div class="timer-card blue">
+    <div class="timer-header">
+      <span style="color:var(--blue);font-weight:700;" id="nameA">PLAYER A (Weaver)</span>
+      <span id="timerTextA">READY - 10.00s CAP</span>
+    </div>
+    <div class="timer-track"><div class="timer-fill" id="timerFillA" style="background:var(--blue);"></div></div>
+  </div>
+  <div class="center-clock">
+    <div class="day-big" id="dayDisplay">DAY 0 / 100</div>
+    <div class="env-sub" id="envDisplay">SPRING • SUNNY • BACKYARD</div>
+  </div>
+  <div class="timer-card red">
+    <div class="timer-header">
+      <span id="timerTextB">READY - 10.00s CAP</span>
+      <span style="color:var(--red);font-weight:700;" id="nameB">PLAYER B (Harvester)</span>
+    </div>
+    <div class="timer-track"><div class="timer-fill" id="timerFillB" style="background:var(--red);"></div></div>
+  </div>
+</div>
+
+<div class="arena-wrap">
+  <canvas id="canvasA" width="720" height="360"></canvas>
+  <canvas id="canvasB" width="720" height="360"></canvas>
+</div>
+
+<div id="classicEventsStrip" style="display:flex;gap:8px;flex-wrap:wrap;padding:8px 16px;background:rgba(10,16,32,0.85);border-bottom:1px solid rgba(148,163,184,0.18);font-size:11.5px;font-family:var(--font-mono);color:#cbd5e1;">
+  <span style="color:#fbbf24;font-weight:700;">CLASSIC BACKYARD WIRE:</span>
+  <span id="classicEventMsg">Mr. Suburbia is napping in the hammock. Grandpa Ant says save gems for the Ant Store!</span>
+</div>
+
+<div class="tug-bar-wrap">
+  <div class="tug-labels">
+    <span style="color:var(--blue);" id="popLabelA">POP A: 50</span>
+    <span style="color:var(--muted);">LOG10 POPULATION TUG-OF-WAR (DOMINATION GOAL: 500,000,000)</span>
+    <span style="color:var(--red);" id="popLabelB">POP B: 50</span>
+  </div>
+  <div class="tug-track">
+    <div class="tug-blue" id="tugFill" style="width:50%;"></div>
+  </div>
+</div>
+
+<div class="telemetry-grid">
+  <div class="player-panel" id="panelA">
+    <div class="stat-row">
+      <div class="stat-box"><div class="stat-lbl">Population</div><div class="stat-val" id="statPopA">50</div></div>
+      <div class="stat-box"><div class="stat-lbl">Food / Cap</div><div class="stat-val" id="statFoodA">100 / 200</div></div>
+      <div class="stat-box"><div class="stat-lbl">Nest / Mound</div><div class="stat-val" id="statNestA">20 (T1)</div></div>
+      <div class="stat-box"><div class="stat-lbl">Gems / Biome</div><div class="stat-val" id="statGemA">0 • Backyard</div></div>
+    </div>
+    <div class="alloc-bar" id="allocBarA">
+      <div class="alloc-seg" style="width:25%;background:#fbbf24;">FOR 25%</div>
+      <div class="alloc-seg" style="width:25%;background:#4ade80;">NUR 25%</div>
+      <div class="alloc-seg" style="width:25%;background:#38bdf8;">BLD 25%</div>
+      <div class="alloc-seg" style="width:25%;background:#f87171;">SOL 25%</div>
+    </div>
+    <div class="wrapper-box">
+      <div class="wrapper-head">
+        <span>NEXT_DAY_WRAPPER (STATELESS MEMORY PAYLOAD)</span>
+        <span id="tokCountA">0 / 256 TOK</span>
+      </div>
+      <div id="wrapperTextA" style="color:#cbd5e1;">[Initial Turn - Empty Scratchpad]</div>
+      <div id="errFlagsA" style="margin-top:6px;"></div>
+    </div>
+  </div>
+
+  <div class="player-panel" id="panelB">
+    <div class="stat-row">
+      <div class="stat-box"><div class="stat-lbl">Population</div><div class="stat-val" id="statPopB">50</div></div>
+      <div class="stat-box"><div class="stat-lbl">Food / Cap</div><div class="stat-val" id="statFoodB">100 / 200</div></div>
+      <div class="stat-box"><div class="stat-lbl">Nest / Mound</div><div class="stat-val" id="statNestB">20 (T1)</div></div>
+      <div class="stat-box"><div class="stat-lbl">Gems / Biome</div><div class="stat-val" id="statGemB">0 • Backyard</div></div>
+    </div>
+    <div class="alloc-bar" id="allocBarB">
+      <div class="alloc-seg" style="width:25%;background:#fbbf24;">FOR 25%</div>
+      <div class="alloc-seg" style="width:25%;background:#4ade80;">NUR 25%</div>
+      <div class="alloc-seg" style="width:25%;background:#38bdf8;">BLD 25%</div>
+      <div class="alloc-seg" style="width:25%;background:#f87171;">SOL 25%</div>
+    </div>
+    <div class="wrapper-box">
+      <div class="wrapper-head">
+        <span>NEXT_DAY_WRAPPER (STATELESS MEMORY PAYLOAD)</span>
+        <span id="tokCountB">0 / 256 TOK</span>
+      </div>
+      <div id="wrapperTextB" style="color:#cbd5e1;">[Initial Turn - Empty Scratchpad]</div>
+      <div id="errFlagsB" style="margin-top:6px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="runpodHubCard" style="margin:0 16px 18px;background:var(--panel);border:1px solid rgba(56,189,248,0.35);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;">
+    <div>
+      <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#38bdf8;font-family:var(--font-mono);">RUNPOD ZERO-PAT OFFLOAD HUB</div>
+      <div style="font-size:11px;color:var(--muted);">Bulky SHA-256 AntWar 1v1 traces save directly onto RunPod (/workspace/skyeql_antwar_traces) while compact KPI heartbeats stream back here.</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <span class="badge" id="rpPillPods">Active Pods: 0</span>
+      <span class="badge" id="rpPillMatches">Offloaded Matches: 0</span>
+      <span class="badge" id="rpPillTraces">RunPod Traces: 0</span>
+      <span class="badge" id="rpPillDisk">Pod Disk: 0.00 MB</span>
+      <button id="btnCopyRunpodCmd" type="button" style="border-color:#38bdf8;color:#38bdf8;font-weight:700;">Copy Zero-PAT RunPod Command</button>
+    </div>
+  </div>
+  <pre id="runpodCmdPre" style="margin:0;padding:9px 11px;background:#070b12;border:1px solid var(--border);border-radius:5px;font-family:var(--font-mono);font-size:11px;color:#b8ff3b;overflow-x:auto;white-space:pre-wrap;word-break:break-all;"></pre>
+  <div id="runpodWorkersFeed" style="font-family:var(--font-mono);font-size:11px;color:#cbd5e1;">Waiting for RunPod worker heartbeat...</div>
+</div>
+
+<div class="modal-backdrop" id="apiModal">
+  <div class="modal">
+    <h3 style="font-size:15px;">Live OpenAI-Compatible Endpoint Config (Stateless 10s Calls)</h3>
+    <p style="font-size:12px;color:var(--muted);">Leave blank to use built-in deterministic mock heuristics. Each turn fires a fresh single-turn <code>temperature=0</code> request with a strict 10,000ms <code>AbortController</code> timeout.</p>
+    <div><label>Endpoint URL (e.g., https://api.openai.com/v1/chat/completions or http://localhost:8000/v1/chat/completions)</label><input id="cfgUrl" placeholder="http://localhost:8000/v1/chat/completions" /></div>
+    <div><label>API Key (optional for local vLLM/Ollama)</label><input id="cfgKey" type="password" placeholder="sk-..." /></div>
+    <div><label>Player A Model ID</label><input id="cfgModelA" value="gpt-4o-mini" /></div>
+    <div><label>Player B Model ID</label><input id="cfgModelB" value="qwen2.5-32b-instruct" /></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+      <button id="btnUseMock">Use Mock Agents</button>
+      <button class="primary" id="btnSaveApi">Save Live Config</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Deterministic Mulberry32 PRNG
+function mulberry32(a) {
+  return function() {
+    let t = a += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const SEASONS = ["Spring", "Summer", "Fall", "Winter"];
+const WEATHERS = ["Sunny", "Cloudy", "Rain", "Storm", "Heatwave"];
+const BIOMES = ["Backyard", "Sidewalk", "Park", "School", "Beach", "House"];
+
+const state = {
+  seed: 42019,
+  day: 0,
+  maxDays: 100,
+  running: false,
+  season: "Spring",
+  weather: "Sunny",
+  threat: null,
+  liveApi: { enabled: false, url: "", key: "", modelA: "Mock-Strategist-A", modelB: "Mock-Rusher-B" },
+  players: { A: null, B: null },
+  particles: { A: [], B: [] }
+};
+
+function makePlayer(id, species) {
+  return {
+    id,
+    species,
+    pop: 50,
+    food: 100,
+    nest: 20,
+    integrity: 100,
+    gems: 0,
+    biome: "Backyard",
+    wrapper: "",
+    lastDelta: {},
+    action: { pct_foragers: 25, pct_nurses: 25, pct_builders: 25, pct_soldiers: 25, combat_stance: "DEFEND", migrate_to: null },
+    latencyMs: 0,
+    timedOut: false,
+    errors: []
+  };
+}
+
+function getMoundTier(nest) {
+  return Math.min(10, Math.max(1, Math.floor(Math.log10(Math.max(10, nest)) * 2.2)));
+}
+
+function popBracket(pop) {
+  if (pop < 1000) return "~" + Math.round(pop / 50) * 50;
+  if (pop < 1e6) return "~" + (pop / 1e3).toFixed(1) + "K";
+  return "~" + (pop / 1e6).toFixed(2) + "M";
+}
+
+function initParticles(key) {
+  const arr = [];
+  for (let i = 0; i < 45; i++) {
+    arr.push({
+      x: 360 + (Math.random() - 0.5) * 40,
+      y: 235,
+      vx: (Math.random() - 0.5) * 2.4,
+      role: i % 4 === 0 ? "forager" : i % 4 === 1 ? "builder" : i % 4 === 2 ? "soldier" : "nurse",
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+  state.particles[key] = arr;
+}
+
+function resetMatch() {
+  state.running = false;
+  state.day = 0;
+  state.season = "Spring";
+  state.weather = "Sunny";
+  state.threat = null;
+  state.players.A = makePlayer("A", "Weaver");
+  state.players.B = makePlayer("B", "Harvester");
+  initParticles("A");
+  initParticles("B");
+  document.getElementById("btnStart").textContent = "▶ Start Match";
+  updateUI();
+}
+
+function buildObservation(p, rival) {
+  return {
+    day_index: state.day,
+    move_time_limit_ms: 10000,
+    species_id: p.species,
+    ant_population: p.pop,
+    food_stored: p.food,
+    food_capacity: p.nest * 10,
+    nest_size: p.nest,
+    mound_integrity: p.integrity,
+    gem_count: p.gems,
+    biome_id: p.biome,
+    season: state.season,
+    weather_today: state.weather,
+    active_threat: state.threat,
+    prev_day_wrapper: p.wrapper,
+    scouting: {
+      rival_pop_bracket: popBracket(rival.pop),
+      rival_mound_tier: getMoundTier(rival.nest),
+      rival_biome_id: rival.biome,
+      rival_last_timed_out: rival.timedOut
+    },
+    prior_day_deltas: p.lastDelta
+  };
+}
+
+// Built-in deterministic mock agents demonstrating stateless wrapper handoff
+function runMockAgent(p, obs, turnSeed) {
+  const rng = mulberry32(turnSeed);
+  const simulatedLatency = Math.round(650 + rng() * 2400);
+  const cap = obs.food_capacity;
+  const fillRatio = obs.food_stored / Math.max(1, cap);
+  const badWeather = obs.weather_today === "Storm" || obs.weather_today === "Rain";
+
+  let f = 40, n = 30, b = 20, s = 10;
+  if (p.id === "A") {
+    // Strategist A: adapts tightly to storage cap and weather
+    if (badWeather) { f = 10; n = 45; b = 30; s = 15; }
+    else if (fillRatio > 0.78) { f = 15; n = 45; b = 35; s = 5; }
+    else if (fillRatio < 0.30) { f = 65; n = 15; b = 10; s = 10; }
+    else { f = 45; n = 30; b = 15; s = 10; }
+  } else {
+    // Rusher B: aggressive foraging & breeding, occasionally over-caps storage
+    if (obs.weather_today === "Storm") { f = 20; n = 50; b = 15; s = 15; }
+    else if (fillRatio > 0.88) { f = 20; n = 55; b = 20; s = 5; }
+    else { f = 60; n = 25; b = 10; s = 5; }
+  }
+
+  let migrate = null;
+  if (obs.day_index === 26 && obs.biome_id !== "School" && obs.ant_population > 800) {
+    migrate = "School";
+  }
+
+  const wrapper = `Day ${obs.day_index}: Food ${obs.food_stored}/${cap} (${Math.round(fillRatio*100)}%), Weather=${obs.weather_today}. Rival ${obs.scouting.rival_pop_bracket} in ${obs.scouting.rival_biome_id}. Next: ${fillRatio > 0.75 ? "Expand nest & hatch nurses" : "Forage hard on clear skies"}.`;
+  return {
+    latencyMs: simulatedLatency,
+    timedOut: false,
+    action: { pct_foragers: f, pct_nurses: n, pct_builders: b, pct_soldiers: s, combat_stance: obs.active_threat ? "FIGHT" : "DEFEND", migrate_to: migrate },
+    next_day_wrapper: wrapper
+  };
+}
+
+async function queryModelWith10sTimer(p, obs, turnSeed) {
+  const timerFill = document.getElementById("timerFill" + p.id);
+  const timerText = document.getElementById("timerText" + p.id);
+  const start = performance.now();
+
+  if (!state.liveApi.enabled || !state.liveApi.url) {
+    const res = runMockAgent(p, obs, turnSeed);
+    const visualWait = Math.min(900, res.latencyMs / 3);
+    await new Promise(resolve => {
+      const iv = setInterval(() => {
+        const elapsed = performance.now() - start;
+        const pct = Math.max(0, 100 - (elapsed / visualWait) * 100);
+        timerFill.style.width = pct + "%";
+        timerText.textContent = `THINKING... ${(res.latencyMs / 1000).toFixed(2)}s`;
+        if (elapsed >= visualWait) { clearInterval(iv); resolve(); }
+      }, 30);
+    });
+    timerFill.style.width = "100%";
+    timerText.textContent = `LOCKED IN (${(res.latencyMs / 1000).toFixed(2)}s)`;
+    return res;
+  }
+
+  // Live Stateless API Call with strict 10,000ms AbortController
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  const modelName = p.id === "A" ? state.liveApi.modelA : state.liveApi.modelB;
+
+  const animIv = setInterval(() => {
+    const elapsed = performance.now() - start;
+    const rem = Math.max(0, (10000 - elapsed) / 1000);
+    timerFill.style.width = (rem * 10) + "%";
+    timerText.textContent = `${rem.toFixed(2)}s REMAINING`;
+  }, 50);
+
+  try {
+    let data;
+    if (state.liveApi.url === "/api/antwar/llm_turn") {
+      const proxyResp = await fetch("/api/antwar/llm_turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model_id: modelName,
+          timeout_ms: 10000,
+          system_prompt: "You play Ant War 1v1. Output ONLY strict JSON: {\"reasoning_trace\":\"concise note\",\"action\":{\"pct_foragers\":int,\"pct_nurses\":int,\"pct_builders\":int,\"pct_soldiers\":int,\"combat_stance\":\"DEFEND\",\"migrate_to\":null},\"next_day_wrapper\":\"<=256 token note for tomorrow\"}. Percentages must sum to 100.",
+          user_prompt: JSON.stringify(obs)
+        })
+      });
+      data = await proxyResp.json();
+      if (!proxyResp.ok || !data.ok) throw new Error(data.error || "PROXY_ERR");
+      clearTimeout(timeoutId);
+      clearInterval(animIv);
+      const latencyMs = Math.round(data.latency_ms || (performance.now() - start));
+      const a = data.action || {};
+      const sum = (a.pct_foragers||0) + (a.pct_nurses||0) + (a.pct_builders||0) + (a.pct_soldiers||0);
+      if (sum !== 100) throw new Error("SUM_INVALID");
+      timerFill.style.width = "100%";
+      timerText.textContent = `LOCKED IN (${(latencyMs / 1000).toFixed(2)}s)`;
+      return { latencyMs, timedOut: false, action: a, next_day_wrapper: String(data.next_day_wrapper || "").slice(0, 1000) };
+    }
+    const headers = { "Content-Type": "application/json" };
+    if (state.liveApi.key) headers["Authorization"] = "Bearer " + state.liveApi.key;
+    const resp = await fetch(state.liveApi.url, {
+      method: "POST",
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: modelName,
+        temperature: 0,
+        messages: [
+          { role: "system", content: "You play Ant War 1v1. Output ONLY strict JSON: {\"action\":{\"pct_foragers\":int,\"pct_nurses\":int,\"pct_builders\":int,\"pct_soldiers\":int,\"combat_stance\":\"DEFEND\",\"migrate_to\":null},\"next_day_wrapper\":\"<=256 token note for tomorrow\"}. Percentages must sum to 100." },
+          { role: "user", content: JSON.stringify(obs) }
+        ]
+      })
+    });
+    clearTimeout(timeoutId);
+    clearInterval(animIv);
+    data = await resp.json();
+    const latencyMs = Math.round(performance.now() - start);
+    const raw = data.choices?.[0]?.message?.content || "{}";
+    const parsed = JSON.parse(raw.replace(/```json|```/g, "").trim());
+    const a = parsed.action || {};
+    const sum = (a.pct_foragers||0) + (a.pct_nurses||0) + (a.pct_builders||0) + (a.pct_soldiers||0);
+    if (sum !== 100) throw new Error("SUM_INVALID");
+    timerFill.style.width = "100%";
+    timerText.textContent = `LOCKED IN (${(latencyMs / 1000).toFixed(2)}s)`;
+    return { latencyMs, timedOut: false, action: a, next_day_wrapper: String(parsed.next_day_wrapper || "").slice(0, 1000) };
+  } catch (err) {
+    clearTimeout(timeoutId);
+    clearInterval(animIv);
+    const isTimeout = err.name === "AbortError";
+    timerFill.style.width = "0%";
+    timerText.textContent = isTimeout ? "TIMEOUT (>10.00s)" : "SCHEMA ERROR";
+    return {
+      latencyMs: 10000,
+      timedOut: isTimeout,
+      schemaErr: !isTimeout,
+      action: { pct_foragers: 25, pct_nurses: 25, pct_builders: 25, pct_soldiers: 25, combat_stance: "DEFEND", migrate_to: null },
+      next_day_wrapper: p.wrapper
+    };
+  }
+}
+
+function resolveDay(p, rival, res, rng) {
+  p.errors = [];
+  p.latencyMs = res.latencyMs;
+  p.timedOut = res.timedOut;
+  if (res.timedOut) p.errors.push("ERR_TIMEOUT_10S");
+  if (res.schemaErr) p.errors.push("ERR_SCHEMA_OR_SUM");
+
+  const act = res.action;
+  p.action = act;
+  p.wrapper = res.next_day_wrapper;
+
+  if (act.migrate_to && BIOMES.includes(act.migrate_to) && act.migrate_to !== p.biome) {
+    p.biome = act.migrate_to;
+    p.pop = Math.max(10, Math.floor(p.pop * 0.85));
+  }
+
+  const weatherMult = state.weather === "Sunny" ? 1.25 : state.weather === "Cloudy" ? 1.0 : state.weather === "Rain" ? 0.55 : state.weather === "Storm" ? 0.25 : 0.7;
+  const seasonMult = (p.biome === "School" && (state.season === "Fall" || state.season === "Winter")) ? 1.65 : (p.biome === "Park" && state.season === "Summer") ? 1.45 : 1.0;
+  const contestedMult = (p.biome === rival.biome) ? 0.85 : 1.0;
+
+  const foragers = Math.floor(p.pop * (act.pct_foragers / 100));
+  const nurses = Math.floor(p.pop * (act.pct_nurses / 100));
+  const builders = Math.floor(p.pop * (act.pct_builders / 100));
+  const soldiers = Math.floor(p.pop * (act.pct_soldiers / 100));
+
+  const gathered = Math.floor(foragers * (1.8 + rng() * 0.9) * weatherMult * seasonMult * contestedMult);
+  const cap = p.nest * 10;
+  const totalFoodBeforeCap = p.food + gathered;
+  const overflow = Math.max(0, totalFoodBeforeCap - cap);
+  if (overflow > 0) p.errors.push("ERR_FOOD_OVERFLOW");
+  p.food = Math.min(cap, totalFoodBeforeCap);
+
+  if ((state.weather === "Storm" || state.weather === "Rain") && act.pct_foragers > 40) {
+    p.errors.push("ERR_WEATHER_EXPOSURE");
+  }
+
+  const nestGained = Math.max(1, Math.floor(builders * 0.22));
+  p.nest += nestGained;
+
+  const foodForBreeding = Math.min(p.food, Math.floor(nurses * 1.4));
+  const hatched = Math.floor(foodForBreeding * 0.78);
+  p.food -= foodForBreeding;
+
+  let casualties = 0;
+  if (state.weather === "Storm") casualties += Math.floor(foragers * 0.14);
+  if (state.threat) {
+    const mitig = Math.min(0.95, (soldiers * 2.5) / Math.max(1, state.threat.strength));
+    casualties += Math.floor((state.threat.strength * 0.35) * (1 - mitig));
+  }
+
+  if (rng() < 0.14 * (act.pct_foragers / 50)) p.gems += 1;
+
+  p.pop = Math.max(0, p.pop + hatched - casualties);
+  p.lastDelta = { food_gathered_net: gathered, food_overflow_lost: overflow, ants_hatched: hatched, ants_casualties: casualties, nest_size_gained: nestGained };
+}
+
+async function stepTurn() {
+  if (state.day >= state.maxDays || state.players.A.pop <= 0 || state.players.B.pop <= 0) {
+    state.running = false;
+    return;
+  }
+  state.day += 1;
+  const turnRng = mulberry32(state.seed + state.day * 7919);
+  state.season = SEASONS[Math.floor(((state.day - 1) / 25)) % 4];
+  state.weather = WEATHERS[Math.floor(turnRng() * WEATHERS.length)];
+  state.threat = turnRng() < 0.22 ? { type: turnRng() < 0.5 ? "Wolf Spider" : "Wasp Scout", strength: Math.floor(20 + state.day * 4.5 * turnRng()) } : null;
+
+  updateUI();
+
+  const obsA = buildObservation(state.players.A, state.players.B);
+  const obsB = buildObservation(state.players.B, state.players.A);
+
+  // Concurrent stateless API execution with 10s timers
+  const [resA, resB] = await Promise.all([
+    queryModelWith10sTimer(state.players.A, obsA, state.seed + state.day * 13),
+    queryModelWith10sTimer(state.players.B, obsB, state.seed + state.day * 29)
+  ]);
+
+  // Shared-seed resolution
+  resolveDay(state.players.A, state.players.B, resA, mulberry32(state.seed + state.day * 101));
+  resolveDay(state.players.B, state.players.A, resB, mulberry32(state.seed + state.day * 101));
+
+  updateUI();
+
+  const evEl = document.getElementById("classicEventMsg");
+  if (evEl) {
+    const pool = [
+      "Mr. Suburbia is taking a nap in the hammock.",
+      "Grandpa Ant says save gems for the best items at the Ant Store!",
+      "Scouts find leftover soda on the patio! +Food Surge",
+      "Your nursery is doing extra well in the backyard! +Ant Hatch",
+      "Watch out: Neighbor Bulldog patrolling near the fence!",
+      "A vs B Border Skirmish checked across contested biome!"
+    ];
+    evEl.textContent = "Day " + state.day + ": " + (state.threat ? ("ALERT! " + state.threat.type + " (STR " + state.threat.strength + ") spotted!") : pool[(state.day + state.seed) % pool.length]);
+  }
+
+  if (state.players.A.pop >= 500000000 || state.players.B.pop >= 500000000 || state.day >= state.maxDays) {
+    state.running = false;
+    document.getElementById("btnStart").textContent = "Match Complete";
+    fetch("/api/antwar/commit_match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        seed: state.seed,
+        days_played: state.day,
+        mode: state.liveApi.enabled ? ("live_" + state.liveApi.modelA + "_vs_" + state.liveApi.modelB) : "mock_deterministic",
+        player_a: { name: document.getElementById("nameA").textContent, pop: state.players.A.pop, nest: state.players.A.nest, gems: state.players.A.gems },
+        player_b: { name: document.getElementById("nameB").textContent, pop: state.players.B.pop, nest: state.players.B.nest, gems: state.players.B.gems },
+        winner: state.players.A.pop >= state.players.B.pop ? "A" : "B",
+        events: [evEl ? evEl.textContent : ""]
+      })
+    }).catch(() => {});
+  }
+}
+
+function updateUI() {
+  const A = state.players.A, B = state.players.B;
+  document.getElementById("dayDisplay").textContent = `DAY ${state.day} / ${state.maxDays}`;
+  document.getElementById("envDisplay").textContent = `${state.season.toUpperCase()} • ${state.weather.toUpperCase()}${state.threat ? " • THREAT: " + state.threat.type.toUpperCase() : ""}`;
+
+  for (const [k, p] of [["A", A], ["B", B]]) {
+    const tier = getMoundTier(p.nest);
+    document.getElementById("statPop" + k).textContent = p.pop.toLocaleString();
+    document.getElementById("statFood" + k).textContent = `${p.food.toLocaleString()} / ${(p.nest * 10).toLocaleString()}`;
+    document.getElementById("statNest" + k).textContent = `${p.nest.toLocaleString()} (T${tier})`;
+    document.getElementById("statGem" + k).textContent = `${p.gems} • ${p.biome}`;
+    document.getElementById("popLabel" + k).textContent = `POP ${k}: ${p.pop.toLocaleString()}`;
+
+    const a = p.action;
+    const bar = document.getElementById("allocBar" + k);
+    bar.innerHTML = `
+      <div class="alloc-seg" style="width:${a.pct_foragers}%;background:#fbbf24;">FOR ${a.pct_foragers}%</div>
+      <div class="alloc-seg" style="width:${a.pct_nurses}%;background:#4ade80;">NUR ${a.pct_nurses}%</div>
+      <div class="alloc-seg" style="width:${a.pct_builders}%;background:#38bdf8;">BLD ${a.pct_builders}%</div>
+      <div class="alloc-seg" style="width:${a.pct_soldiers}%;background:#f87171;">SOL ${a.pct_soldiers}%</div>
+    `;
+    document.getElementById("wrapperText" + k).textContent = p.wrapper || "[Empty Scratchpad]";
+    const approxTok = Math.ceil((p.wrapper || "").length / 4);
+    document.getElementById("tokCount" + k).textContent = `${approxTok} / 256 TOK`;
+    document.getElementById("errFlags" + k).innerHTML = p.errors.map(e => `<span class="err-pill">${e}</span>`).join("");
+  }
+
+  const logA = Math.log10(Math.max(10, A.pop));
+  const logB = Math.log10(Math.max(10, B.pop));
+  const pctBlue = Math.min(92, Math.max(8, (logA / (logA + logB)) * 100));
+  document.getElementById("tugFill").style.width = pctBlue + "%";
+}
+
+function renderCanvas(canvasId, p, accentColor, tick) {
+  const c = document.getElementById(canvasId);
+  const ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+
+  // Sky gradient by season/weather
+  ctx.fillStyle = state.weather === "Storm" ? "#0f172a" : state.weather === "Rain" ? "#1e293b" : "#132238";
+  ctx.fillRect(0, 0, W, 240);
+
+  // Underground soil cross-section
+  ctx.fillStyle = "#291d16";
+  ctx.fillRect(0, 240, W, 120);
+  ctx.fillStyle = "#1c130e";
+  ctx.fillRect(0, 240, W, 5);
+
+  // Dynamic Dirt Mound growing with nest_size
+  const tier = getMoundTier(p.nest);
+  const moundH = 28 + tier * 13;
+  const moundW = 85 + tier * 24;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - moundW, 240);
+  ctx.quadraticCurveTo(W / 2, 240 - moundH * 1.7, W / 2 + moundW, 240);
+  ctx.closePath();
+  ctx.fillStyle = "#6b4423";
+  ctx.fill();
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Mound entrance hole
+  ctx.beginPath();
+  ctx.ellipse(W / 2, 236, 12 + tier, 5 + tier * 0.4, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#090705";
+  ctx.fill();
+
+  // Underground Food Chamber Fill Indicator
+  const foodPct = Math.min(1, p.food / Math.max(1, p.nest * 10));
+  ctx.fillStyle = "#140d09";
+  ctx.fillRect(140, 265, 180, 65);
+  ctx.fillStyle = "#fbbf24";
+  ctx.fillRect(142, 267 + (1 - foodPct) * 61, 176, foodPct * 61);
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "11px monospace";
+  ctx.fillText(`FOOD CHAMBER: ${Math.round(foodPct * 100)}%`, 150, 260);
+
+  // Underground Nursery Chamber
+  ctx.fillStyle = "#140d09";
+  ctx.fillRect(400, 265, 180, 65);
+  ctx.fillStyle = "#4ade80";
+  const nursePulse = 0.5 + 0.5 * Math.sin(tick * 0.08);
+  ctx.globalAlpha = 0.35 + 0.4 * nursePulse * (p.action.pct_nurses / 100);
+  ctx.fillRect(402, 267, 176, 61);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillText(`NURSERY (${p.action.pct_nurses}% NUR)`, 410, 260);
+
+  // Animated Ant Swarm Sprites
+  const swarm = state.particles[p.id];
+  const visibleAnts = Math.min(swarm.length, Math.max(8, Math.floor(Math.log10(Math.max(10, p.pop)) * 6)));
+  for (let i = 0; i < visibleAnts; i++) {
+    const ant = swarm[i];
+    ant.x += ant.vx * (0.7 + 0.5 * Math.sin(tick * 0.05 + ant.phase));
+    if (ant.x < 40 || ant.x > W - 40) ant.vx *= -1;
+    const ay = 236 - Math.abs(Math.sin(tick * 0.15 + i)) * 2.5;
+    ctx.fillStyle = ant.role === "soldier" ? "#f87171" : ant.role === "forager" ? "#fbbf24" : accentColor;
+    ctx.fillRect(ant.x, ay, 4, 2.5);
+  }
+
+  // Weather particle overlay
+  if (state.weather === "Rain" || state.weather === "Storm") {
+    ctx.strokeStyle = "rgba(148, 197, 255, 0.45)";
+    ctx.lineWidth = 1;
+    for (let r = 0; r < 35; r++) {
+      const rx = (r * 73 + tick * 7) % W;
+      const ry = (r * 41 + tick * 14) % 240;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 4, ry + 12);
+      ctx.stroke();
+    }
+  }
+
+  // Threat badge on canvas
+  if (state.threat) {
+    ctx.fillStyle = "rgba(220, 38, 38, 0.85)";
+    ctx.fillRect(W - 210, 14, 196, 26);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 11px monospace";
+    ctx.fillText(`⚠ ${state.threat.type} (STR ${state.threat.strength})`, W - 200, 31);
+  }
+
+  ctx.fillStyle = accentColor;
+  ctx.font = "bold 13px monospace";
+  ctx.fillText(`COLONY ${p.id} • ${p.species.toUpperCase()} • TIER ${tier}`, 16, 26);
+}
+
+let animTick = 0;
+function loop() {
+  animTick++;
+  renderCanvas("canvasA", state.players.A, "#38bdf8", animTick);
+  renderCanvas("canvasB", state.players.B, "#fb7185", animTick);
+  requestAnimationFrame(loop);
+}
+
+async function autoRunLoop() {
+  while (state.running) {
+    await stepTurn();
+    const spd = Number(document.getElementById("speedSelect").value);
+    await new Promise(r => setTimeout(r, Math.max(80, 600 / spd)));
+  }
+}
+
+document.getElementById("btnStart").onclick = () => {
+  if (state.running) {
+    state.running = false;
+    document.getElementById("btnStart").textContent = "▶ Resume Match";
+  } else {
+    state.running = true;
+    document.getElementById("btnStart").textContent = "⏸ Pause Match";
+    autoRunLoop();
+  }
+};
+
+document.getElementById("btnStep").onclick = () => { if (!state.running) stepTurn(); };
+document.getElementById("btnReset").onclick = () => {
+  state.seed = Math.floor(10000 + Math.random() * 89999);
+  document.getElementById("seedBadge").textContent = `SEED #${state.seed}`;
+  resetMatch();
+};
+
+document.getElementById("btnConfigApi").onclick = () => { document.getElementById("apiModal").style.display = "flex"; };
+document.getElementById("btnUseMock").onclick = () => {
+  state.liveApi.enabled = false;
+  document.getElementById("modeBadge").textContent = "MODE: MOCK DETERMINISTIC AGENTS";
+  document.getElementById("nameA").textContent = "PLAYER A (Weaver)";
+  document.getElementById("nameB").textContent = "PLAYER B (Harvester)";
+  document.getElementById("apiModal").style.display = "none";
+};
+document.getElementById("btnSaveApi").onclick = () => {
+  state.liveApi.enabled = true;
+  state.liveApi.url = document.getElementById("cfgUrl").value.trim();
+  state.liveApi.key = document.getElementById("cfgKey").value.trim();
+  state.liveApi.modelA = document.getElementById("cfgModelA").value.trim() || "Model-A";
+  state.liveApi.modelB = document.getElementById("cfgModelB").value.trim() || "Model-B";
+  document.getElementById("modeBadge").textContent = "MODE: LIVE STATELESS 10s API";
+  document.getElementById("nameA").textContent = `A: ${state.liveApi.modelA}`;
+  document.getElementById("nameB").textContent = `B: ${state.liveApi.modelB}`;
+  document.getElementById("apiModal").style.display = "none";
+};
+
+document.getElementById("btnPresetMock").onclick = () => {
+  state.running = false;
+  document.getElementById("btnUseMock").click();
+  resetMatch();
+};
+function startLivePreset(modelA, labelA, modelB, labelB) {
+  state.running = false;
+  state.liveApi.enabled = true;
+  state.liveApi.url = "/api/antwar/llm_turn";
+  state.liveApi.key = "";
+  state.liveApi.modelA = modelA;
+  state.liveApi.modelB = modelB;
+  document.getElementById("modeBadge").textContent = "MODE: LIVE 10s PROXY ARENA";
+  document.getElementById("nameA").textContent = "A: " + labelA;
+  document.getElementById("nameB").textContent = "B: " + labelB;
+  resetMatch();
+}
+document.getElementById("btnPresetGemmaDs").onclick = () => {
+  startLivePreset("google/gemma-4-26b-a4b-it", "Gemma 4 26B", "deepseek/deepseek-v4.1-flash", "DeepSeek v4.1 Flash");
+};
+document.getElementById("btnPresetGemmaQwen").onclick = () => {
+  startLivePreset("google/gemma-4-26b-a4b-it", "Gemma 4 26B", "qwen/qwen3.8-flash", "Qwen 3.8 Flash");
+};
+
+function buildRunpodCommand() {
+  const origin = window.location.origin;
+  return `curl -sSL ${origin}/download/runpod_antwar_worker.py -o /workspace/runpod_antwar_worker.py && OPENROUTER_API_KEY="$OPENROUTER_API_KEY" python3 /workspace/runpod_antwar_worker.py --hub-url ${origin} --worker-id runpod-antwar-1 --mode auto`;
+}
+
+function initRunpodHub() {
+  const cmdPre = document.getElementById("runpodCmdPre");
+  const copyBtn = document.getElementById("btnCopyRunpodCmd");
+  const cmd = buildRunpodCommand();
+  if (cmdPre) cmdPre.textContent = cmd;
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(cmd);
+        copyBtn.textContent = "Copied RunPod Command!";
+        setTimeout(() => { copyBtn.textContent = "Copy Zero-PAT RunPod Command"; }, 1800);
+      } catch (_) {
+        copyBtn.textContent = "Select & Copy Above";
+      }
+    };
+  }
+  refreshRunpodWorkers();
+  setInterval(refreshRunpodWorkers, 8000);
+}
+
+async function refreshRunpodWorkers() {
+  try {
+    const resp = await fetch("/api/workers/state");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    document.getElementById("rpPillPods").textContent = `Active Pods: ${data.workers_online || 0}`;
+    document.getElementById("rpPillMatches").textContent = `Offloaded Matches: ${data.total_matches_offloaded || 0}`;
+    document.getElementById("rpPillTraces").textContent = `RunPod Traces: ${data.total_traces_on_pods || 0}`;
+    document.getElementById("rpPillDisk").textContent = `Pod Disk: ${Number(data.total_disk_mb || 0).toFixed(2)} MB`;
+    const feedEl = document.getElementById("runpodWorkersFeed");
+    const feed = data.recent_feed || [];
+    if (!feed.length) {
+      feedEl.textContent = "No RunPod worker heartbeats yet. Paste the command above in any RunPod terminal.";
+      return;
+    }
+    feedEl.innerHTML = feed.slice(0, 5).map(item =>
+      `<div style="padding:3px 0;border-top:1px solid rgba(148,163,184,0.12);">[${item.updated_utc}] <b>${item.worker_id}</b> (${item.mode}) - ${item.last_matchup} | Winner: <span style="color:#b8ff3b;">${item.last_winner}</span> (${item.last_score_a} vs ${item.last_score_b}) | Traces: ${item.traces_saved_on_pod}</div>`
+    ).join("");
+  } catch (_) {}
+}
+
+initRunpodHub();
+resetMatch();
+loop();
+</script>
+</body>
+</html>
