@@ -31,7 +31,8 @@ MATCHES_FILE = DATA_DIR / "antwar_matches.jsonl"
 WORKERS_FILE = DATA_DIR / "workers_state.json"
 
 ALLOWED_PREFIXES = ("deepseek/", "qwen/", "google/gemma-")
-BLOCKED_TERMS = ("claude", "anthropic", "gpt-4", "gpt-5", "o1-", "o3-", "o4-", "openai/")
+BLOCKED_PREFIXES = ("claude", "gpt-", "o1", "o3", "o4", "openai/", "anthropic/")
+BLOCKED_TERMS = ("claude", "anthropic", "gpt-", "openai/")
 MODEL_PRESETS = [
     {"family": "Gemma 4 26B", "model_id": "google/gemma-4-26b-a4b-it"},
     {"family": "DeepSeek v4.1 Flash", "model_id": "deepseek/deepseek-v4.1-flash"},
@@ -55,7 +56,12 @@ def sha256_hex(text: str) -> str:
 
 def is_non_frontier_model(model_id: str) -> bool:
     low = (model_id or "").strip().lower()
-    if any(b in low for b in BLOCKED_TERMS):
+    if not low:
+        return False
+    if low.startswith(BLOCKED_PREFIXES) or any(b in low for b in BLOCKED_TERMS):
+        return False
+    tail = low.split("/", 1)[-1]
+    if tail.startswith(("claude", "gpt-", "o1", "o3", "o4")):
         return False
     return any(low.startswith(p) for p in ALLOWED_PREFIXES)
 
@@ -214,6 +220,8 @@ def record_worker_report(body: dict[str, Any]) -> dict[str, Any]:
         "last_winner": last_winner,
         "last_score_a": int(body.get("last_score_a", 0) or 0),
         "last_score_b": int(body.get("last_score_b", 0) or 0),
+        "coaching_pairs_certified": int(body.get("coaching_pairs_certified", 0) or 0),
+        "sealed_holdout_count": int(body.get("sealed_holdout_count", 0) or 0),
         "traces_saved_on_pod": int(body.get("traces_saved_on_pod", 0) or 0),
         "disk_mb": round(float(body.get("disk_mb", 0.0) or 0.0), 4),
         "openrouter_active": bool(body.get("openrouter_active", False)),
